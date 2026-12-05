@@ -32,7 +32,7 @@ O projeto foi desenhado para não depender de bibliotecas gráficas externas de 
 
 1. Clone o repositório e acesse a pasta raiz:
    ```bash
-   git clone <URL_DO_REPOSITORIO>
+   git clone https://github.com/kaioken13/overcooked-pthread
    cd overcooked-pthread
    ```
 
