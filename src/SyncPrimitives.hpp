@@ -4,14 +4,12 @@
 #include <semaphore.h>
 #include <stdexcept>
 
-// Wrapper RAII para semáforos POSIX (semaphore.h)
 class PosixSemaphore {
 private:
     sem_t sem;
 
 public:
     explicit PosixSemaphore(unsigned int valor_inicial) {
-        // pshared = 0 indica compartilhamento entre threads do mesmo processo
         if (sem_init(&sem, 0, valor_inicial) != 0) {
             throw std::runtime_error("Falha ao inicializar semaforo POSIX");
         }
@@ -21,17 +19,9 @@ public:
         sem_destroy(&sem);
     }
 
-    // Operação P (down): decrementa o semáforo; bloqueia a thread se valor == 0
-    void wait() {
-        sem_wait(&sem);
-    }
+    void wait() { sem_wait(&sem); }
+    void post() { sem_post(&sem); }
 
-    // Operação V (up): incrementa o semáforo; acorda uma thread bloqueada se houver
-    void post() {
-        sem_post(&sem);
-    }
-
-    // Consulta o valor atual do contador do semáforo para telemetria na UI
     int getValue() {
         int val = 0;
         sem_getvalue(&sem, &val);
@@ -42,7 +32,6 @@ public:
     PosixSemaphore& operator=(const PosixSemaphore&) = delete;
 };
 
-// Wrapper RAII para Mutex POSIX (pthread_mutex_t)
 class PosixMutex {
 private:
     pthread_mutex_t mtx;
@@ -58,13 +47,8 @@ public:
         pthread_mutex_destroy(&mtx);
     }
 
-    void lock() {
-        pthread_mutex_lock(&mtx);
-    }
-
-    void unlock() {
-        pthread_mutex_unlock(&mtx);
-    }
+    void lock() { pthread_mutex_lock(&mtx); }
+    void unlock() { pthread_mutex_unlock(&mtx); }
 
     PosixMutex(const PosixMutex&) = delete;
     PosixMutex& operator=(const PosixMutex&) = delete;
@@ -75,11 +59,6 @@ private:
     PosixMutex& m_mtx;
 
 public:
-    explicit ScopedLock(PosixMutex& mtx) : m_mtx(mtx) {
-        m_mtx.lock();
-    }
-
-    ~ScopedLock() {
-        m_mtx.unlock();
-    }
+    explicit ScopedLock(PosixMutex& mtx) : m_mtx(mtx) { m_mtx.lock(); }
+    ~ScopedLock() { m_mtx.unlock(); }
 };
