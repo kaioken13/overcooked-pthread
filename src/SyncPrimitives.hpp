@@ -4,6 +4,13 @@
 #include <semaphore.h>
 #include <stdexcept>
 
+/**
+ * [SINCRONIZAÇÃO - SEMÁFOROS POSIX]
+ * Encapsula a estrutura nativa `sem_t` da biblioteca `<semaphore.h>` usando RAII.
+ * Por que: Evita vazamento de descritores do kernel e garante destruição segura.
+ * Como: Inicializa com `sem_init(pshared=0)` para sincronização entre threads do
+ * mesmo processo e expõe operações atômicas P (`sem_wait`) e V (`sem_post`).
+ */
 class PosixSemaphore {
 private:
     sem_t sem;
@@ -19,7 +26,10 @@ public:
         sem_destroy(&sem);
     }
 
+    // Operação P (down): decrementa; suspende a thread se o contador for 0
     void wait() { sem_wait(&sem); }
+
+    // Operação V (up): incrementa; acorda uma thread bloqueada na fila do semáforo
     void post() { sem_post(&sem); }
 
     int getValue() {
@@ -32,6 +42,11 @@ public:
     PosixSemaphore& operator=(const PosixSemaphore&) = delete;
 };
 
+/**
+ * [EXCLUSÃO MÚTUA - MUTEX POSIX]
+ * Encapsula `pthread_mutex_t` para proteger seções críticas compartilhadas
+ * entre as 5 threads concorrentes contra condições de corrida (race conditions).
+ */
 class PosixMutex {
 private:
     pthread_mutex_t mtx;
@@ -54,6 +69,7 @@ public:
     PosixMutex& operator=(const PosixMutex&) = delete;
 };
 
+// Garante o desbloqueio automático do mutex ao sair do escopo (prevenção de deadlock)
 class ScopedLock {
 private:
     PosixMutex& m_mtx;

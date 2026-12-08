@@ -366,20 +366,36 @@ void* GameEngine::entrySousChef(void* arg) { static_cast<GameEngine*>(arg)->loop
 void* GameEngine::entryInput(void* arg)    { static_cast<GameEngine*>(arg)->loopInput(); return nullptr; }
 void* GameEngine::entryRender(void* arg)   { static_cast<GameEngine*>(arg)->loopRender(); return nullptr; }
 
+/**
+ * [GERENCIAMENTO DE THREADS POSIX (pthread)]
+ * Por que: O jogo exige tarefas autônomas simultâneas sem travar a interface
+ * nem a entrada do teclado.
+ * Como: Criamos 5 threads independentes via `pthread_create`:
+ *  1. `t_fogao`: Temporizador assíncrono de cozimento (1s/tick).
+ *  2. `t_clientes`: Gerador de pedidos e consumidor do balcão de entrega.
+ *  3. `t_bot`: Sous-Chef autônomo que disputa o fogão e o balcão com o jogador.
+ *  4. `t_input`: Leitura não-bloqueante do teclado (`termios`) e ações do jogador.
+ *  5. `t_render`: Atualização contínua da interface ANSI e telemetria (~15 FPS).
+ * Todas compartilham `GameEngine` protegido por `m_mutex_estado` e encerram
+ * sincronamente via `pthread_join` quando `m_rodando` torna-se `false`.
+ */
 void GameEngine::iniciar() {
     TerminalGuard term_guard;
 
     pthread_t t_fogao, t_clientes, t_bot, t_input, t_render;
 
+    // Instanciação das 5 threads concorrentes
     pthread_create(&t_fogao, nullptr, &GameEngine::entryFogao, this);
     pthread_create(&t_clientes, nullptr, &GameEngine::entryClientes, this);
     pthread_create(&t_bot, nullptr, &GameEngine::entrySousChef, this);
     pthread_create(&t_input, nullptr, &GameEngine::entryInput, this);
     pthread_create(&t_render, nullptr, &GameEngine::entryRender, this);
 
+    // Aguarda o encerramento da thread de controle do jogador (tecla 'Q' ou tempo esgotado)
     pthread_join(t_input, nullptr);
     m_rodando = false;
 
+    // Sincroniza o término limpo das demais threads antes de destruir os recursos
     pthread_join(t_fogao, nullptr);
     pthread_join(t_clientes, nullptr);
     pthread_join(t_bot, nullptr);

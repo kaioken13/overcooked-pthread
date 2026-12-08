@@ -1,5 +1,12 @@
 #include "KitchenStation.hpp"
 
+/**
+ * [SEMÁFORO CONTADOR - CONTROLE DE RECURSOS FINITOS]
+ * Por que: O fogão possui um limite físico de `num_bocas` (2 vagas) disputado
+ * simultaneamente pelas threads do Jogador e do Sous-Chef Bot.
+ * Como: `m_sem_bocas` é inicializado com `num_bocas`. Cada entrada exige `wait()`
+ * e cada retirada libera a vaga com `post()`, enquanto `m_mutex` protege o vetor.
+ */
 CookingStation::CookingStation(int num_bocas)
     : m_num_bocas(num_bocas),
       m_bocas(num_bocas),
@@ -10,8 +17,11 @@ CookingStation::CookingStation(int num_bocas)
 }
 
 int CookingStation::iniciarCozimento() {
-    m_sem_bocas.wait(); // Decrementa semáforo de bocas livres; bloqueia se == 0
+    // [PONTO DE BLOQUEIO] Se as 2 bocas estiverem ocupadas (sem == 0),
+    // a thread chamadora dorme até que outra thread libere uma boca.
+    m_sem_bocas.wait();
 
+    // Seção crítica: busca o slot livre sem interferência de outra thread
     ScopedLock lock(m_mutex);
     for (int i = 0; i < m_num_bocas; ++i) {
         if (!m_bocas[i].ocupado) {
@@ -33,10 +43,13 @@ void CookingStation::retirarDoFogao(int slot_id) {
             m_bocas[slot_id].progresso_segundos = 0;
         }
     }
-    m_sem_bocas.post(); // Devolve recurso ao semáforo
+    // [LIBERAÇÃO DE RECURSO] Realizada fora do mutex para acordar threads
+    // bloqueadas em `iniciarCozimento()` sem contenção de lock.
+    m_sem_bocas.post();
 }
 
 void CookingStation::tickCozimento() {
+    // Executado periodicamente pela thread `t_fogao`
     ScopedLock lock(m_mutex);
     for (auto& boca : m_bocas) {
         if (boca.ocupado) {

@@ -1,5 +1,14 @@
 #include "OrderQueue.hpp"
 
+/**
+ * [PROBLEMA PRODUTOR-CONSUMIDOR - BUFFER CIRCULAR LIMITADO]
+ * Por que: Sincronizar a entrega de pratos prontos (produzidos por Jogador e Bot)
+ * com a retirada pelos Clientes (thread `t_clientes`) em um balcão de capacidade finita.
+ * Como:
+ *  - `m_sem_vazios` inicia com `capacidade` (3 vagas livres).
+ *  - `m_sem_cheios` inicia com 0 (nenhum prato pronto).
+ *  - `m_mutex` garante exclusão mútua nos índices `m_inicio` e `m_fim` do vetor.
+ */
 DeliveryCounter::DeliveryCounter(int capacidade)
     : m_capacidade(capacidade),
       m_buffer(capacidade),
@@ -9,8 +18,9 @@ DeliveryCounter::DeliveryCounter(int capacidade)
       m_sem_vazios(capacidade),
       m_sem_cheios(0) {}
 
+// Lado PRODUTOR (executado pelas threads `t_input` e `t_bot`)
 void DeliveryCounter::depositarPrato(const ItemPedido& item) {
-    m_sem_vazios.wait(); // Bloqueia produtor se balcão estiver cheio
+    m_sem_vazios.wait(); // Aguarda vaga disponível no balcão
 
     {
         ScopedLock lock(m_mutex);
@@ -19,11 +29,12 @@ void DeliveryCounter::depositarPrato(const ItemPedido& item) {
         m_tamanho++;
     }
 
-    m_sem_cheios.post(); // Sinaliza consumidor que há prato disponível
+    m_sem_cheios.post(); // Sinaliza ao consumidor que há um novo prato pronto
 }
 
+// Lado CONSUMIDOR (executado pela thread `t_clientes`)
 ItemPedido DeliveryCounter::retirarPrato() {
-    m_sem_cheios.wait(); // Bloqueia consumidor se balcão estiver vazio
+    m_sem_cheios.wait(); // Aguarda haver pelo menos 1 prato no balcão
 
     ItemPedido item;
     {
@@ -33,7 +44,7 @@ ItemPedido DeliveryCounter::retirarPrato() {
         m_tamanho--;
     }
 
-    m_sem_vazios.post(); // Libera vaga no buffer circular
+    m_sem_vazios.post(); // Libera uma vaga no balcão para os produtores
     return item;
 }
 
